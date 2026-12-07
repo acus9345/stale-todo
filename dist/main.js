@@ -68,7 +68,7 @@ export async function run(env, io = { log: (l) => console.log(l) }) {
         }
         else {
             try {
-                files = (await git(["diff", "--name-only", "-z", "--relative", "--diff-filter=AMR", `${base}...HEAD`], cwd)).split("\0").filter(Boolean);
+                files = (await git(["diff", "--name-only", "-z", "--relative", "--diff-filter=ACMR", `${base}...HEAD`], cwd)).split("\0").filter(Boolean);
             }
             catch (error) {
                 throw new Error(`Could not diff against the pull request base. Use \`fetch-depth: 0\` with actions/checkout. (${error.message})`);
@@ -80,8 +80,9 @@ export async function run(env, io = { log: (l) => console.log(l) }) {
     const server = (env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "");
     const repo = env.GITHUB_REPOSITORY;
     const sha = env.GITHUB_SHA;
+    const repoPrefix = repo && sha ? (await git(["rev-parse", "--show-prefix"], cwd).catch(() => "")).replace(/\r?\n$/, "") : "";
     const encodeSegment = (s) => encodeURIComponent(s).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-    const link = (t) => repo && sha ? `${server}/${repo}/blob/${sha}/${t.file.split("/").map(encodeSegment).join("/")}#L${t.line}` : undefined;
+    const link = (t) => repo && sha ? `${server}/${repo}/blob/${sha}/${`${repoPrefix}${t.file}`.split("/").map(encodeSegment).join("/")}#L${t.line}` : undefined;
     const markdown = renderMarkdown(stale, { days, total: todos.length, link, maxRows });
     for (const t of stale.slice(0, annotations)) {
         const date = new Date(t.date).toISOString().slice(0, 10);

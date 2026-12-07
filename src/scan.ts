@@ -103,15 +103,16 @@ export interface ParsedTodo {
 
 /** Finds the first keyword in a line and pulls out its owner and text. */
 export function parseTodo(content: string, tags: readonly string[], commentsOnly = true): ParsedTodo | undefined {
-  if (tags.length === 0) return undefined;
+  const cleanTags = tags.filter(Boolean);
+  if (cleanTags.length === 0) return undefined;
   const line = content.replace(/\r$/, "");
-  const escaped = tags.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const escaped = cleanTags.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   const tagRe = new RegExp(`(?<![\\w$])(${escaped})(?![\\w$])`, "g");
   for (let m = tagRe.exec(line); m; m = tagRe.exec(line)) {
     if (commentsOnly && !COMMENT_BEFORE.test(line.slice(0, m.index))) continue;
     const tail = /^(?:\s*\(([^)]*)\))?\s*[:\-–—]?\s*(.*)$/.exec(line.slice(m.index + m[0].length))!;
     const text = tail[2]!
-      .replace(/\s*(?:\*\/|-->|#\}|--\}\}|\}\}|"""|''')\s*$/, "")
+      .replace(/\s*(?:\*\/\}?|-->|#\}|--\}\}|\}\}|"""|''')\s*$/, "")
       .trim();
     const owner = tail[1]?.trim().replace(/^@/, "") || undefined;
     return { tag: m[1]!, text, owner };
@@ -217,7 +218,8 @@ export async function scan(options: ScanOptions): Promise<Todo[]> {
 
 /** Like {@link scan}, plus what was ignored or skipped. */
 export async function scanReport(options: ScanOptions): Promise<ScanResult> {
-  const { cwd, tags, commentsOnly = true, skipVendored = true } = options;
+  const { cwd, commentsOnly = true, skipVendored = true } = options;
+  const tags = options.tags.filter(Boolean);
   const now = options.now ?? Date.now();
   const empty: ScanResult = { todos: [], ignored: 0, skippedFiles: [] };
   if (tags.length === 0) return empty;
@@ -281,8 +283,13 @@ export async function scanReport(options: ScanOptions): Promise<ScanResult> {
   const skippedFiles = skipVendored ? [...(await vendoredFiles(cwd, [...byFile.keys()]))] : [];
   for (const file of skippedFiles) byFile.delete(file);
 
-  const ignoreRevs = existsSync(join(cwd, ".git-blame-ignore-revs")) ? ["--ignore-revs-file", ".git-blame-ignore-revs"] : [];
   const files = [...byFile.keys()];
+  let ignoreRevsFile = join(cwd, ".git-blame-ignore-revs");
+  if (files.length > 0 && !existsSync(ignoreRevsFile)) {
+    const top = (await git(["rev-parse", "--show-toplevel"], cwd).catch(() => "")).replace(/\r?\n$/, "");
+    ignoreRevsFile = top ? join(top, ".git-blame-ignore-revs") : "";
+  }
+  const ignoreRevs = ignoreRevsFile && existsSync(ignoreRevsFile) ? ["--ignore-revs-file", ignoreRevsFile] : [];
   const blames = await pool(files, 8, async (file) => {
     const hits = byFile.get(file)!;
     const blamed = new Map<number, BlameLine>();

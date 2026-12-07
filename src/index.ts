@@ -6,7 +6,8 @@ run(process.env).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    console.log(`::error::${error instanceof Error ? error.message : String(error)}`);
+    const msg = (error instanceof Error ? error.message : String(error)).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+    console.log(`::error::${msg}`);
     process.exitCode = 1;
   },
 );

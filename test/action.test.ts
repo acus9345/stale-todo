@@ -30,7 +30,10 @@ describe("parseTodo()", () => {
     assert.deepEqual(parseTodo('const status = "TODO"; // TODO: real todo', TAGS), { tag: "TODO", text: "real todo", owner: undefined });
     assert.deepEqual(parseTodo("// TODO: windows line\r", TAGS), { tag: "TODO", text: "windows line", owner: undefined });
     assert.deepEqual(parseTodo("{{!-- TODO: hbs --}} ", TAGS), { tag: "TODO", text: "hbs", owner: undefined });
+    assert.deepEqual(parseTodo("{/* TODO: jsx comment */}", TAGS), { tag: "TODO", text: "jsx comment", owner: undefined });
     assert.equal(parseTodo("// TODO: x", []), undefined);
+    assert.equal(parseTodo("// TODO: x", [""]), undefined);
+    assert.deepEqual(parseTodo("// TODO: x", ["", "TODO"]), { tag: "TODO", text: "x", owner: undefined });
   });
 });
 
@@ -261,7 +264,22 @@ describe("in a git repository", () => {
         { log: () => {}, now: NOW },
       );
       const md = readFileSync(outAll, "utf8");
-      assert.match(md, /\[app\/\(auth\)\/login\.ts:1\]\(https:\/\/github\.com\/acme\/app\/blob\/abc\/app\/%28auth%29\/login\.ts#L1\)/);
+      assert.match(md, /\[app\/\(auth\)\/login\.ts:1\]\(https:\/\/github\.com\/acme\/app\/blob\/abc\/pkg\/app\/%28auth%29\/login\.ts#L1\)/);
+      assert.match(outputs, /\[src\/café\.ts:1\]\(https:\/\/github\.com\/acme\/app\/blob\/abc\/pkg\/src\/caf%C3%A9\.ts#L1\)/);
+
+      // Verify .git-blame-ignore-revs at the repository root applies when scanning a subdirectory.
+      subWrite("pkg/src/reformatted.ts", "// TODO: original\n");
+      subGit(["add", "-A"]);
+      subGit(["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "commit", "-q", "-m", "orig"], "2023-01-01T00:00:00Z");
+      subWrite("pkg/src/reformatted.ts", "  // TODO: original\n");
+      subGit(["add", "-A"]);
+      subGit(["-c", "user.name=Bot", "-c", "user.email=bot@example.com", "commit", "-q", "-m", "format"], "2026-10-01T00:00:00Z");
+      const formatSha = subGit(["rev-parse", "HEAD"]).trim();
+      subWrite(".git-blame-ignore-revs", `${formatSha}\n`);
+      subGit(["add", "-A"]);
+      subGit(["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "commit", "-q", "-m", "ignore-revs"], "2026-10-02T00:00:00Z");
+      const subBlamed = await scan({ cwd: join(subRepo, "pkg"), tags: TAGS, include: ["src/reformatted.ts"], now: NOW });
+      assert.equal(subBlamed[0]!.author, "Ada");
     } finally {
       rmSync(subRepo, { recursive: true, force: true });
     }
@@ -271,5 +289,26 @@ describe("in a git repository", () => {
 describe("renderMarkdown()", () => {
   it("says so when nothing is stale", () => {
     assert.match(renderMarkdown([], { days: 30, total: 4 }), /No TODOs older than \*\*30 days\*\* \(4 TODOs checked\)/);
+  });
+
+  it("escapes brackets in Markdown link labels", () => {
+    const md = renderMarkdown(
+      [
+        {
+          file: "app/posts/[id]/page.tsx",
+          line: 5,
+          tag: "TODO",
+          text: "add pagination",
+          owner: undefined,
+          author: "Ada",
+          authorEmail: "ada@example.com",
+          commit: "a".repeat(40),
+          date: Date.parse("2024-01-15T10:00:00Z"),
+          ageDays: 100,
+        },
+      ],
+      { days: 30, total: 1, link: (t) => `https://github.com/acme/app/blob/abc/app/posts/%5Bid%5D/page.tsx#L${t.line}` },
+    );
+    assert.match(md, /\[app\/posts\/\\\[id\\\]\/page\.tsx:5\]\(https:\/\/github\.com\/acme\/app\/blob\/abc\/app\/posts\/%5Bid%5D\/page\.tsx#L5\)/);
   });
 });

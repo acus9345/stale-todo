@@ -82,7 +82,7 @@ export async function run(env: NodeJS.ProcessEnv, io: RunIO = { log: (l) => cons
       io.log("::notice title=stale-todo::only-changed works on pull_request events; checking every file.");
     } else {
       try {
-        files = (await git(["diff", "--name-only", "-z", "--relative", "--diff-filter=AMR", `${base}...HEAD`], cwd)).split("\0").filter(Boolean);
+        files = (await git(["diff", "--name-only", "-z", "--relative", "--diff-filter=ACMR", `${base}...HEAD`], cwd)).split("\0").filter(Boolean);
       } catch (error) {
         throw new Error(`Could not diff against the pull request base. Use \`fetch-depth: 0\` with actions/checkout. (${(error as Error).message})`);
       }
@@ -95,9 +95,10 @@ export async function run(env: NodeJS.ProcessEnv, io: RunIO = { log: (l) => cons
   const server = (env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "");
   const repo = env.GITHUB_REPOSITORY;
   const sha = env.GITHUB_SHA;
+  const repoPrefix = repo && sha ? (await git(["rev-parse", "--show-prefix"], cwd).catch(() => "")).replace(/\r?\n$/, "") : "";
   const encodeSegment = (s: string) => encodeURIComponent(s).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   const link = (t: Todo) =>
-    repo && sha ? `${server}/${repo}/blob/${sha}/${t.file.split("/").map(encodeSegment).join("/")}#L${t.line}` : undefined;
+    repo && sha ? `${server}/${repo}/blob/${sha}/${`${repoPrefix}${t.file}`.split("/").map(encodeSegment).join("/")}#L${t.line}` : undefined;
   const markdown = renderMarkdown(stale, { days, total: todos.length, link, maxRows });
 
   for (const t of stale.slice(0, annotations)) {

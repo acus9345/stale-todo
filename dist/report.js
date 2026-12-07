@@ -10,6 +10,7 @@ export function formatAge(days) {
     return `${years} year${years === 1 ? "" : "s"}`;
 }
 const cell = (s) => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ").replace(/</g, "&lt;");
+const linkLabel = (s) => cell(s).replace(/[\[\]]/g, "\\$&");
 const truncate = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** The Markdown report: a headline, the stale TODOs oldest first, and who owns them. */
 export function renderMarkdown(stale, options) {
@@ -26,7 +27,7 @@ export function renderMarkdown(stale, options) {
         const href = options.link?.(t);
         const date = new Date(t.date).toISOString().slice(0, 10);
         const who = t.owner ? `${cell(t.author)} (owner: ${cell(t.owner)})` : cell(t.author);
-        lines.push(`| ${formatAge(t.ageDays)} <sub>${date}</sub> | \`${t.tag}\` | ${href ? `[${cell(where)}](${href})` : cell(where)} | ${who} | ${cell(truncate(t.text, 120)) || "<i>(no text)</i>"} |`);
+        lines.push(`| ${formatAge(t.ageDays)} <sub>${date}</sub> | \`${t.tag}\` | ${href ? `[${linkLabel(where)}](${href})` : cell(where)} | ${who} | ${cell(truncate(t.text, 120)) || "<i>(no text)</i>"} |`);
     }
     if (stale.length > maxRows)
         lines.push("", `…and ${stale.length - maxRows} more.`);

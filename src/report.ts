@@ -18,6 +18,7 @@ export interface ReportOptions {
 }
 
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ").replace(/</g, "&lt;");
+const linkLabel = (s: string) => cell(s).replace(/[\[\]]/g, "\\$&");
 const truncate = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** The Markdown report: a headline, the stale TODOs oldest first, and who owns them. */
@@ -40,7 +41,7 @@ export function renderMarkdown(stale: readonly Todo[], options: ReportOptions): 
     const href = options.link?.(t);
     const date = new Date(t.date).toISOString().slice(0, 10);
     const who = t.owner ? `${cell(t.author)} (owner: ${cell(t.owner)})` : cell(t.author);
-    lines.push(`| ${formatAge(t.ageDays)} <sub>${date}</sub> | \`${t.tag}\` | ${href ? `[${cell(where)}](${href})` : cell(where)} | ${who} | ${cell(truncate(t.text, 120)) || "<i>(no text)</i>"} |`);
+    lines.push(`| ${formatAge(t.ageDays)} <sub>${date}</sub> | \`${t.tag}\` | ${href ? `[${linkLabel(where)}](${href})` : cell(where)} | ${who} | ${cell(truncate(t.text, 120)) || "<i>(no text)</i>"} |`);
   }
   if (stale.length > maxRows) lines.push("", `…and ${stale.length - maxRows} more.`);
 
