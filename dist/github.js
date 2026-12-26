@@ -38,7 +38,7 @@ async function find(gh, path, match) {
  */
 export async function upsertComment(gh, pr, report, hasStale) {
     const body = `${COMMENT_MARKER}\n${report}`;
-    const existing = await find(gh, `/repos/${gh.repo}/issues/${pr}/comments`, (c) => c.body?.includes(COMMENT_MARKER) ?? false);
+    const existing = await find(gh, `/repos/${gh.repo}/issues/${pr}/comments`, (c) => c.body?.startsWith(COMMENT_MARKER) ?? false);
     if (existing) {
         const updated = await call(gh, "PATCH", `/repos/${gh.repo}/issues/comments/${existing.id}`, { body });
         return { action: "updated", url: updated.html_url };
@@ -54,7 +54,7 @@ export async function upsertComment(gh, pr, report, hasStale) {
  */
 export async function upsertIssue(gh, options) {
     const body = `${ISSUE_MARKER}\n${options.report}`;
-    const existing = await find(gh, `/repos/${gh.repo}/issues?state=open`, (i) => !i.pull_request && (i.body?.includes(ISSUE_MARKER) ?? false));
+    const existing = await find(gh, `/repos/${gh.repo}/issues?state=open`, (i) => !i.pull_request && (i.body?.startsWith(ISSUE_MARKER) ?? false));
     if (existing) {
         const patch = options.hasStale ? { title: options.title, body } : { body, state: "closed", state_reason: "completed" };
         const issue = await call(gh, "PATCH", `/repos/${gh.repo}/issues/${existing.number}`, patch);

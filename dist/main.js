@@ -4,6 +4,8 @@ import { posix, resolve } from "node:path";
 import { upsertComment, upsertIssue } from "./github.js";
 import { formatAge, renderMarkdown } from "./report.js";
 import { git, scanReport } from "./scan.js";
+/** GitHub refuses comments and issues longer than 65,536 characters. Leaves room for the marker. */
+const MAX_BODY = 65_000;
 /** Read an action input the way the runner passes it: `INPUT_<NAME>` with spaces as underscores. */
 export function input(env, name, fallback = "") {
     return (env[`INPUT_${name.replace(/ /g, "_").toUpperCase()}`] ?? fallback).trim() || fallback;
@@ -83,7 +85,8 @@ export async function run(env, io = { log: (l) => console.log(l) }) {
     const repoPrefix = repo && sha ? (await git(["rev-parse", "--show-prefix"], cwd).catch(() => "")).replace(/\r?\n$/, "") : "";
     const encodeSegment = (s) => encodeURIComponent(s).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
     const link = (t) => repo && sha ? `${server}/${repo}/blob/${sha}/${`${repoPrefix}${t.file}`.split("/").map(encodeSegment).join("/")}#L${t.line}` : undefined;
-    const markdown = renderMarkdown(stale, { days, total: todos.length, link, maxRows });
+    const render = (rows) => renderMarkdown(stale, { days, total: todos.length, link, maxRows: rows });
+    const markdown = render(maxRows);
     for (const t of stale.slice(0, annotations)) {
         const date = new Date(t.date).toISOString().slice(0, 10);
         const props = [`file=${escapeProperty(posix.join(root.replace(/\\/g, "/"), t.file))}`, `line=${t.line}`, `title=${escapeProperty(`Stale ${t.tag} (${formatAge(t.ageDays)} old)`)}`];
@@ -106,7 +109,12 @@ export async function run(env, io = { log: (l) => console.log(l) }) {
             const gh = { api: env.GITHUB_API_URL || "https://api.github.com", token, repo, fetch: io.fetch ?? fetch };
             const runUrl = env.GITHUB_RUN_ID ? `${server}/${repo}/actions/runs/${env.GITHUB_RUN_ID}` : undefined;
             const footer = `\n\n<sub>Updated by [stale-todo](https://github.com/acus9345/stale-todo)${runUrl ? ` in [this run](${runUrl})` : ""}.</sub>`;
-            const report = markdown + footer;
+            let report = markdown + footer;
+            for (let rows = Math.floor(maxRows / 2); report.length > MAX_BODY; rows = Math.floor(rows / 2)) {
+                report = render(rows) + footer;
+                if (rows === 0)
+                    break;
+            }
             const hasStale = stale.length > 0;
             if (comment) {
                 const pr = pullRequest(env)?.number;

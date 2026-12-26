@@ -24,6 +24,13 @@ describe("parseTodo()", () => {
 
   it("ignores keywords outside comments, and partial words", () => {
     assert.equal(parseTodo('const status = "TODO";', TAGS), undefined);
+    for (const code of ['const a = 1; const s = "TODO";', "i--; s = 'TODO';", 'fetch("https://x.dev/TODO")', 'a { color: #fff; content: "TODO"; }']) {
+      assert.equal(parseTodo(code, TAGS), undefined, code);
+    }
+    for (const comment of ["mov eax, 1 ; TODO x", "x = 1 # it's a TODO x", "default://TODO x", 'a = "1" % b % TODO x', "select 1 -- TODO x", '# "a" and "b" TODO x']) {
+      assert.equal(parseTodo(comment, TAGS)?.text, "x", comment);
+    }
+    assert.equal(parseTodo('// see "TODO" list', TAGS)?.tag, "TODO");
     assert.equal(parseTodo("TODO list app", TAGS), undefined);
     assert.equal(parseTodo("// TODOS and TODO_ITEMS", TAGS), undefined);
     assert.equal(parseTodo("TODO list app", TAGS, false)!.text, "list app");
@@ -124,6 +131,16 @@ describe("in a git repository", () => {
     assert.equal(todos[1]!.owner, "bob");
     const all = await scan({ cwd: repo, tags: TAGS, now: NOW, skipVendored: false });
     assert.ok(all.some((t) => t.file === "vendor/lib.js"));
+  });
+
+  it("still dates TODOs when .git-blame-ignore-revs has a line git rejects", async () => {
+    write(".git-blame-ignore-revs", "abc1234\n");
+    try {
+      const todos = await scan({ cwd: repo, tags: TAGS, include: ["src/old.ts"], now: NOW });
+      assert.deepEqual(todos.map((t) => t.ageDays), [1009, 1009]);
+    } finally {
+      rmSync(join(repo, ".git-blame-ignore-revs"));
+    }
   });
 
   it("respects include, exclude and file lists", async () => {

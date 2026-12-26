@@ -205,6 +205,33 @@ describe("comment and issue", () => {
     rmSync(outFile);
   });
 
+  it("leaves comments and issues alone that only quote its own", async () => {
+    const gh = fakeGitHub();
+    gh.comments.push({ id: 1, body: `> ${COMMENT_MARKER}\n\nWhat is this?`, html_url: "c/1" });
+    gh.issues.push({ number: 3, title: "Question", body: `Your report has ${ISSUE_MARKER} in it`, state: "open", labels: [], html_url: "u/3" });
+    await run({ ...baseEnv(), INPUT_COMMENT: "true", INPUT_ISSUE: "true" }, { log: () => {}, now: NOW, fetch: gh.fetch });
+    assert.match(gh.comments[0]!.body, /What is this/);
+    assert.equal(gh.comments.length, 2);
+    assert.equal(gh.issues[2]!.title, "Question");
+    assert.equal(gh.issues.length, 4);
+  });
+
+  it("keeps the comment under GitHub's size limit", async () => {
+    const gh = fakeGitHub();
+    const many = join(repo, "many.ts");
+    writeFileSync(many, `// TODO: ${"long text ".repeat(12)}\n`.repeat(400));
+    try {
+      git(["add", "-A"]);
+      git(["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "commit", "-q", "-m", "many"], "2024-01-15T10:00:00Z");
+      await run({ ...baseEnv(), INPUT_COMMENT: "true", "INPUT_MAX-ROWS": "1000" }, { log: () => {}, now: NOW, fetch: gh.fetch });
+    } finally {
+      git(["reset", "-q", "--hard", "HEAD~1"]);
+    }
+    const { body } = gh.comments[0]!;
+    assert.ok(body.length <= 65_536, String(body.length));
+    assert.match(body, /\*\*401\*\* of \*\*401\*\*[\s\S]*…and \d+ more\.[\s\S]*Updated by/);
+  });
+
   it("does not open an issue while nothing is stale", async () => {
     const gh = fakeGitHub();
     await run({ ...baseEnv(), INPUT_ISSUE: "true", INPUT_DAYS: "5000" }, { log: () => {}, now: NOW, fetch: gh.fetch });

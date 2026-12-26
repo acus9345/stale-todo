@@ -62,7 +62,7 @@ export type CommentResult = { action: "created" | "updated"; url: string } | { a
  */
 export async function upsertComment(gh: GitHub, pr: number, report: string, hasStale: boolean): Promise<CommentResult> {
   const body = `${COMMENT_MARKER}\n${report}`;
-  const existing = await find<Comment>(gh, `/repos/${gh.repo}/issues/${pr}/comments`, (c) => c.body?.includes(COMMENT_MARKER) ?? false);
+  const existing = await find<Comment>(gh, `/repos/${gh.repo}/issues/${pr}/comments`, (c) => c.body?.startsWith(COMMENT_MARKER) ?? false);
   if (existing) {
     const updated = await call<Comment>(gh, "PATCH", `/repos/${gh.repo}/issues/comments/${existing.id}`, { body });
     return { action: "updated", url: updated.html_url };
@@ -86,7 +86,7 @@ export async function upsertIssue(
   const existing = await find<Issue>(
     gh,
     `/repos/${gh.repo}/issues?state=open`,
-    (i) => !i.pull_request && (i.body?.includes(ISSUE_MARKER) ?? false),
+    (i) => !i.pull_request && (i.body?.startsWith(ISSUE_MARKER) ?? false),
   );
   if (existing) {
     const patch = options.hasStale ? { title: options.title, body } : { body, state: "closed", state_reason: "completed" };

@@ -93,7 +93,35 @@ export function parseGrep(output: string): GrepHit[] {
 }
 
 /** Comment starters for most languages: `//`, `#`, `/*`, `*`, `--`, `<!--`, `;`, `%`, `'`, `{#`, `{{!`, `"""`. */
-const COMMENT_BEFORE = /(?:\/\/|\/\*|^\s*\*|#|--|<!--|;|%|^\s*'|^\s*REM\b|\{#|\{\{!|"""|''')/i;
+const COMMENT_BEFORE =
+  /(?:(?<!\b(?:https?|wss?|ftp|file|ssh|git):)\/\/|\/\*|<!--|\{#|\{\{!|"""|'''|^\s*(?:\*|#|--|;|%|'|REM\b))/i;
+/** These also start comments after code, but mean something else in many languages: `a = 1; s = "TODO"`. */
+const COMMENT_AFTER_CODE = /#|--|;|%/g;
+
+/** Is the keyword at `index` inside a comment? */
+function inComment(line: string, index: number, length: number): boolean {
+  const before = line.slice(0, index);
+  if (COMMENT_BEFORE.test(before)) return true;
+  const after = line.slice(index + length);
+  // Between a real comment starter and the keyword, no string is left open.
+  return [...before.matchAll(COMMENT_AFTER_CODE)].some((m) => {
+    const quote = openQuote(before.slice(m.index + m[0].length));
+    return quote === undefined || !after.includes(quote);
+  });
+}
+
+/** The quote character of a string still open at the end of `text`. Apostrophes in words don't count. */
+function openQuote(text: string): string | undefined {
+  let open: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (open !== undefined) {
+      if (c === "\\") i++;
+      else if (c === open) open = undefined;
+    } else if (c === '"' || c === "`" || (c === "'" && !/\w/.test(text[i - 1] ?? ""))) open = c;
+  }
+  return open;
+}
 
 export interface ParsedTodo {
   tag: string;
@@ -109,7 +137,7 @@ export function parseTodo(content: string, tags: readonly string[], commentsOnly
   const escaped = cleanTags.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   const tagRe = new RegExp(`(?<![\\w$])(${escaped})(?![\\w$])`, "g");
   for (let m = tagRe.exec(line); m; m = tagRe.exec(line)) {
-    if (commentsOnly && !COMMENT_BEFORE.test(line.slice(0, m.index))) continue;
+    if (commentsOnly && !inComment(line, m.index, m[0].length)) continue;
     const tail = /^(?:\s*\(([^)]*)\))?\s*[:\-–—]?\s*(.*)$/.exec(line.slice(m.index + m[0].length))!;
     const text = tail[2]!
       .replace(/\s*(?:\*\/\}?|-->|#\}|--\}\}|\}\}|"""|''')\s*$/, "")
@@ -296,7 +324,10 @@ export async function scanReport(options: ScanOptions): Promise<ScanResult> {
     try {
       for (let i = 0; i < hits.length; i += 100) {
         const ranges = hits.slice(i, i + 100).flatMap((h) => ["-L", `${h.line},${h.line}`]);
-        const chunk = parsePorcelain(await git(["blame", "--line-porcelain", "-w", "-M", ...ignoreRevs, ...ranges, "--", file], cwd));
+        const blame = (extra: readonly string[]) => git(["blame", "--line-porcelain", "-w", "-M", ...extra, ...ranges, "--", file], cwd);
+        // git rejects a whole ignore-revs file over one bad line, like an abbreviated hash.
+        const out = await blame(ignoreRevs).catch((error: unknown) => (ignoreRevs.length > 0 ? blame([]) : Promise.reject(error)));
+        const chunk = parsePorcelain(out);
         for (const [line, info] of chunk) blamed.set(line, info);
       }
       return blamed;

@@ -5,6 +5,9 @@ import { upsertComment, upsertIssue, type GitHub } from "./github.js";
 import { formatAge, renderMarkdown } from "./report.js";
 import { git, scanReport, type Todo } from "./scan.js";
 
+/** GitHub refuses comments and issues longer than 65,536 characters. Leaves room for the marker. */
+const MAX_BODY = 65_000;
+
 export interface RunIO {
   log: (line: string) => void;
   /** "Now", for tests. */
@@ -99,7 +102,8 @@ export async function run(env: NodeJS.ProcessEnv, io: RunIO = { log: (l) => cons
   const encodeSegment = (s: string) => encodeURIComponent(s).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   const link = (t: Todo) =>
     repo && sha ? `${server}/${repo}/blob/${sha}/${`${repoPrefix}${t.file}`.split("/").map(encodeSegment).join("/")}#L${t.line}` : undefined;
-  const markdown = renderMarkdown(stale, { days, total: todos.length, link, maxRows });
+  const render = (rows: number) => renderMarkdown(stale, { days, total: todos.length, link, maxRows: rows });
+  const markdown = render(maxRows);
 
   for (const t of stale.slice(0, annotations)) {
     const date = new Date(t.date).toISOString().slice(0, 10);
@@ -123,7 +127,11 @@ export async function run(env: NodeJS.ProcessEnv, io: RunIO = { log: (l) => cons
       const gh: GitHub = { api: env.GITHUB_API_URL || "https://api.github.com", token, repo, fetch: io.fetch ?? fetch };
       const runUrl = env.GITHUB_RUN_ID ? `${server}/${repo}/actions/runs/${env.GITHUB_RUN_ID}` : undefined;
       const footer = `\n\n<sub>Updated by [stale-todo](https://github.com/acus9345/stale-todo)${runUrl ? ` in [this run](${runUrl})` : ""}.</sub>`;
-      const report = markdown + footer;
+      let report = markdown + footer;
+      for (let rows = Math.floor(maxRows / 2); report.length > MAX_BODY; rows = Math.floor(rows / 2)) {
+        report = render(rows) + footer;
+        if (rows === 0) break;
+      }
       const hasStale = stale.length > 0;
       if (comment) {
         const pr = pullRequest(env)?.number;

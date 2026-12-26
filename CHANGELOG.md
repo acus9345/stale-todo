@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- A keyword in a string after `;`, `#`, `--` or `%` in code, like `a = 1; s = "TODO"`, or in a URL no longer counts as a comment.
+- When `.git-blame-ignore-revs` has a line git rejects, such as an abbreviated hash, TODOs are dated without it. Before, every TODO looked new.
+- Reports too long for a comment or issue are shortened to fit GitHub's limit. Before, posting failed.
+- Comments and issues that quote the action's marker are never edited or closed.
+
 ## [1.1.0] - 2026-10-28
 
 ### Added
