@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.1] - 2026-12-27
 
 ### Fixed
 
@@ -34,5 +34,6 @@ All notable changes to this project are documented here. This project follows [S
 - `include` / `exclude` globs, `only-changed` for pull requests, `comments-only`, `fail-on-stale` and `max-stale`.
 - Honours `.git-blame-ignore-revs` and warns about shallow clones.
 
+[1.1.1]: https://github.com/acus9345/stale-todo/releases/tag/v1.1.1
 [1.1.0]: https://github.com/acus9345/stale-todo/releases/tag/v1.1.0
 [1.0.0]: https://github.com/acus9345/stale-todo/releases/tag/v1.0.0
